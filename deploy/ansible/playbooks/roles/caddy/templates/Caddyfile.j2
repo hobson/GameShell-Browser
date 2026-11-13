@@ -11,3 +11,13 @@
 {{ gsh_domains | join(', ') }} {
 	reverse_proxy 127.0.0.1:{{ gsh_port }}
 }
+{% for alias, target in gsh_redirect_domains | dictsort %}
+
+{{ alias }} {
+	redir https://{{ target }}{uri} permanent
+}
+{% endfor %}
+
+# Other sites sharing this box (one file each, e.g. added by other playbooks).
+# Kept here so re-rendering this file doesn't drop them.
+import /etc/caddy/sites/*.caddy

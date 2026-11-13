@@ -20,6 +20,17 @@ gsh_domains: []
 #   - bash.proai.org
 #   - sh.proai.org
 
+# Optional aliases that permanently redirect to another domain, alias: target.
+# Caddy gets each alias its own certificate, so like gsh_domains every alias
+# needs DNS pointing at the VM. Without one, a CNAME such as www -> apex fails
+# with TLS alert 80 ("internal error") because Caddy has no cert for the name.
+gsh_redirect_domains: {}
+# gsh_redirect_domains:
+#   www.proai.org: proai.org
+# A host that already has a hand-written site block for an alias (e.g.
+# /etc/caddy/sites/www.proai.org.caddy on gameshell) must drop it first, or the
+# Caddyfile's validate step fails with "ambiguous site definition".
+
 # Public keys allowed to log in as app_user. Get this wrong and the hardening
 # step locks you out of the box permanently.
 app_authorized_keys: []

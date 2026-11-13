@@ -23,3 +23,13 @@
 
 	reverse_proxy 127.0.0.1:7682
 }
+
+# Redirect a www. alias to the main domain (Caddy gets it its own certificate);
+# Ansible deploys generate these from gsh_redirect_domains instead:
+#
+# www.example.org {
+# 	redir https://example.org{uri} permanent
+# }
+
+# Extra sites, one file each (e.g. added by other playbooks).
+import /etc/caddy/sites/*.caddy

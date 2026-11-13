@@ -36,6 +36,12 @@
     state: present
     update_cache: true
 
+- name: /etc/caddy/sites, imported by the Caddyfile for other sites on this box
+  ansible.builtin.file:
+    path: /etc/caddy/sites
+    state: directory
+    mode: "0755"
+
 - name: Template the Caddyfile
   ansible.builtin.template:
     src: Caddyfile.j2

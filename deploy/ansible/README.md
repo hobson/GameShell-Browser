@@ -56,6 +56,11 @@ refuses to start without them:
 | `app_authorized_keys` | SSH keys allowed in as `app_user`. Empty ⇒ you get locked out. |
 | `gsh_repo_url` | Which GameShell-Browser fork to deploy. |
 
+Optional: `gsh_redirect_domains` maps aliases to a target domain, e.g.
+`{www.proai.org: proai.org}`. Each alias gets its own certificate and a
+permanent redirect. Leave out a `www.` alias whose DNS points here and HTTPS
+visitors get a TLS "internal error" (Caddy has no certificate for the name).
+
 ## Run
 
 ```sh
