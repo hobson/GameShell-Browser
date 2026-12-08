@@ -44,6 +44,14 @@ THEME='{
   "brightWhite": "#FFFFFF"
 }'
 
+# Behind a login gate (e.g. nginx auth_request), the gate's verified identity
+# arrives as a request header; `-H` makes ttyd pass it to gsh-session.sh as
+# TTYD_USER, which keys the player's saved progress (gsh-progress.sh). The proxy
+# MUST set (overwrite) this header itself, or a browser could claim any player.
+# Unset: no identity, no saved progress -- the original behaviour.
+AUTH_ARGS=()
+[ -n "${GSH_AUTH_HEADER:-}" ] && AUTH_ARGS=(-H "$GSH_AUTH_HEADER")
+
 # -W          writable (without it, typing is silently ignored)
 # -s 9        SIGKILL on disconnect -- the docker CLI ignores the default SIGHUP
 # -i lo       bind loopback ONLY; Caddy is the public listener
@@ -53,6 +61,7 @@ exec ttyd \
     -s 9 \
     -i "$IFACE" \
     -p "$PORT" \
+    "${AUTH_ARGS[@]}" \
     -t "theme=${THEME}" \
     -t fontSize=16 \
     -t 'titleFixed=GameShell' \

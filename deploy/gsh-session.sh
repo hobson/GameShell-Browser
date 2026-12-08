@@ -8,11 +8,11 @@
 # The `-s 9` matters: ttyd's default kill signal (SIGHUP) is ignored by the
 # docker CLI, so sessions never die. SIGKILL is the only one that lands.
 #
-# NOTE: this script does NOT clean up its own container. It can't -- ttyd
-# SIGKILLs its entire process group on disconnect, so anything we leave behind
-# here dies too. Killing the `docker run` client also does NOT stop the
-# container. Cleanup is handled by deploy/gsh-janitor.sh, which runs outside
-# ttyd entirely. Both must be running.
+# NOTE: this script only cleans up after a normal `exit`. On disconnect ttyd
+# SIGKILLs its entire process group, so nothing after `docker run` runs, and
+# killing the `docker run` client does NOT stop the container. That case is
+# handled by deploy/gsh-janitor.sh, which runs outside ttyd entirely. Both must
+# be running.
 
 set -uo pipefail
 
@@ -33,15 +33,33 @@ CONFIG_FILE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/config.env"
 # The `gsh-` prefix is load-bearing -- the janitor only ever touches `gsh-*`.
 NAME="gsh-$$-${RANDOM}"
 
-# `exec` REPLACES this shell with docker -- same PID, no bash left behind to
-# catch or defer signals. docker must be in the foreground for -it to work.
+# Saved progress (deploy/gsh-progress.sh): one mission number per player, keyed
+# by their email. TTYD_USER is set by ttyd from the auth-proxy header (gsh-serve.sh
+# passes -H when GSH_AUTH_HEADER is set; nginx fills it from the login gate and
+# overwrites anything the browser sent). No header, no persistence: a plain game.
+PROGRESS="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/gsh-progress.sh"
+KEY="$("$PROGRESS" key "${TTYD_USER:-}" 2>/dev/null || true)"
+RESUME=""
+[ -n "$KEY" ] && RESUME="$("$PROGRESS" load "$KEY" 2>/dev/null || true)"
+
+# No `exec` and no `--rm`: when the player types `exit`, docker returns here and
+# the progress is read out of the stopped container before it is removed. When
+# the tab is closed instead, ttyd SIGKILLs this script and gsh-janitor.sh does
+# the same save from the `gsh.progress` label before reaping the container.
 # The trailing GSH_INDEX_FILE arg is forwarded by gameshell.sh straight into
 # start.sh, which already accepts an index-file path positionally.
-exec docker run --rm -it \
+docker run -it \
     --name "$NAME" \
+    --label "gsh.progress=${KEY}" \
     --memory 256m \
     --cpus 0.5 \
     --network none \
     --pids-limit 128 \
     -e "GSH_ENABLE_PYTHON=${GSH_ENABLE_PYTHON}" \
+    -e "GSH_RESUME_MISSION=${RESUME}" \
     "$IMAGE" ${GSH_INDEX_FILE:+"$GSH_INDEX_FILE"}
+STATUS=$?
+
+[ -n "$KEY" ] && "$PROGRESS" save "$NAME" "$KEY"
+docker rm -f "$NAME" >/dev/null 2>&1
+exit "$STATUS"

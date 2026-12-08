@@ -348,7 +348,43 @@ with no live `docker run` client, from outside ttyd's process group where
 nothing can kill it.
 
 Also relevant: `docker run --rm` is not fully reliable when a container's main
-process dies messily. The janitor covers that gap too.
+process dies messily. The janitor covers that gap too. (Sessions no longer use
+`--rm` at all, see below: the janitor also removes exited `gsh-*` containers
+once `GSH_JANITOR_EXITED_GRACE` seconds have passed, 30 by default.)
+
+---
+
+## Saved progress
+
+Behind a login gate, each player's **current mission number, and nothing else**,
+survives the container. A new session resumes at that mission.
+
+- **Who:** the gate's verified identity reaches ttyd as a request header, and
+  `GSH_AUTH_HEADER` (e.g. `X-Gsh-Email`) makes `gsh-serve.sh` run `ttyd -H`, which
+  passes it to `gsh-session.sh` as `TTYD_USER`. The proxy **must** set (overwrite)
+  that header itself, or a browser could claim to be any player. Without the
+  variable there is no identity and no saved progress, as before.
+- **What:** `"<mission>\n"` in `$GSH_PROGRESS_DIR/<first 32 hex of sha256(email)>`
+  (default `/var/lib/gameshell/progress`). No email, working directory, game
+  files or shell history is kept; GameShell's own `gameshell-save.sh` (a copy of
+  the whole game directory) stays inside the throwaway container.
+- **When:** after `exit`, by `gsh-session.sh` (no more `exec docker`/`--rm`, so it
+  can read the stopped container), and when a tab is closed, by the janitor before
+  it reaps (the player's key is the `gsh.progress` container label).
+- **How, against flooding:** `deploy/gsh-progress.sh` copies only
+  `.config/missions.log` out with `docker cp` (symlinks are not followed), under a
+  timeout, reading at most `GSH_PROGRESS_MAX_READ` bytes (256 KiB) however large
+  the player made it. It computes the mission on the host with the game's own
+  rule, accepts only 1 to `GSH_PROGRESS_MAX_MISSION` (999), writes at most 4
+  bytes atomically, and refuses new players past `GSH_PROGRESS_MAX_FILES` (2000).
+  Nothing is executed in the container.
+- **Resume:** `docker-entrypoint.sh` records the treasures of every earlier mission,
+  runs `gsh goto N` non-interactively, then continues GameShell's own save with
+  `-C`. Each mission's `init.sh` sets the starting directory.
+- **Not tamper-proof:** players own `missions.log`, and `gsh goto` forward only
+  needs GameShell's admin password, the default `gsh` unless the archive is built
+  with `-p`. A determined player can set their own mission number. Treat it as a
+  convenience, not a grade.
 
 ---
 
@@ -404,4 +440,6 @@ retrying against a tunnel.
   Caddy's `basic_auth` directive if your situation differs.
 - **The `intermediate/04_bg_xeyes` mission cannot work.** It runs `xeyes`, an
   X11 graphical program, which has no display in a headless container.
-- **No saved progress.** By design, but worth telling players explicitly.
+- **Saved progress needs a login gate.** Without an auth-proxy header there is no
+  player identity, so nothing is saved (see "Saved progress"). Worth telling
+  players explicitly.
